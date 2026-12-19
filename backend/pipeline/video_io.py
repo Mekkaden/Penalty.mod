@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+import shutil
+import subprocess
 from typing import Dict, List, Optional, Tuple
 
 import cv2
@@ -200,11 +202,13 @@ def write_annotated_video(
     # WHY: Browsers play H.264 ("avc1") natively, whereas OpenCV's default "mp4v" often
     #      shows a black screen in Chrome/Safari. We try "avc1" first and fall back to "mp4v".
     writer: Optional[cv2.VideoWriter] = None
+    used_codec = ""
     for codec in ("avc1", "mp4v"):
         fourcc = cv2.VideoWriter_fourcc(*codec)
         candidate = cv2.VideoWriter(str(out_path), fourcc, fps, (w, h))
         if candidate.isOpened():
             writer = candidate
+            used_codec = codec
             break
         candidate.release()
 
@@ -217,5 +221,26 @@ def write_annotated_video(
             writer.write(frame)
     finally:
         writer.release()
+
+    # BLOCK 3 — If OpenCV had to fall back to mp4v (common on Linux/Docker),
+    # transcode to H.264 (libx264) via ffmpeg so Chrome/Brave/Safari play it natively.
+    if used_codec == "mp4v" and shutil.which("ffmpeg"):
+        tmp_path = out_path.with_suffix(".tmp.mp4")
+        out_path.replace(tmp_path)
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-i", str(tmp_path),
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-movflags", "+faststart", str(out_path),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            tmp_path.unlink(missing_ok=True)
+        except Exception:
+            if tmp_path.exists() and not out_path.exists():
+                tmp_path.replace(out_path)
 
     return out_path

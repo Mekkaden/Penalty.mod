@@ -237,6 +237,9 @@ def stream_annotated_video(clip_id: int) -> FileResponse:
 
     video_path = Path(clip["annotated_video_path"])
     if not video_path.exists():
+        # Fallback for clips uploaded on host Mac vs inside Linux Docker (/app/data/annotated)
+        video_path = ANNOTATED_DIR / video_path.name
+    if not video_path.exists():
         raise HTTPException(status_code=404, detail="Annotated video file missing on disk.")
 
     return FileResponse(path=video_path, media_type="video/mp4", filename=video_path.name)
