@@ -1,0 +1,21 @@
+# ==============================================================================
+# Automated Goalkeeper Scouting Engine - Backend Dependencies
+# ==============================================================================
+
+# --- Computer Vision & Pose Estimation ---
+opencv-python>=4.10.0,<5.0.0       # Video frame I/O, skeleton overlay & MP4 encoding
+ultralytics>=8.3.0                  # Pre-trained YOLO Pose (17 COCO keypoints on CPU)
+
+# --- Kinematics & Interpretable ML ---
+numpy>=1.26.0,<3.0.0                # Vectorized trigonometry & velocity calculations
+scikit-learn>=1.5.0,<2.0.0          # Shallow DecisionTreeClassifier for "Tell" rules
+
+# --- REST API & Async Server ---
+fastapi>=0.115.0,<1.0.0             # Async web framework & OpenAPI schema validation
+uvicorn[standard]>=0.32.0,<1.0.0    # ASGI server to run FastAPI
+python-multipart>=0.0.12            # Required by FastAPI for multipart .mp4 file uploads like multer
+
+# --- PostgreSQL Persistence & Config ---
+psycopg[binary]>=3.2.0,<4.0.0       # Modern PostgreSQL driver (Psycopg 3)
+psycopg-pool>=3.2.0,<4.0.0          # Connection pooling for concurrent API requests
+python-dotenv>=1.0.1,<2.0.0         # Loads DATABASE_URL & secrets from .env

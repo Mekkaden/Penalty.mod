@@ -1,0 +1,46 @@
+# ==============================================================================
+# Docker Compose — Local PostgreSQL Database for Goalkeeper Scouting Engine
+# Run with: docker compose up -d
+# ==============================================================================
+
+services:
+  # WHAT: Run an isolated PostgreSQL 16 database inside a lightweight Alpine Linux container.
+  # WHY:  Gives you a real production-grade Postgres instance without installing or
+  #       polluting your Mac/Linux system with background database services.
+  db:
+    image: postgres:16-alpine
+    container_name: penaltyanalyser_postgres
+    restart: unless-stopped
+
+    # WHAT: Database credentials and initial database name (reads from .env if present,
+    #       otherwise uses these safe local-dev defaults).
+    # WHY:  "penalty_analyser" is created automatically the very first time the container boots.
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-scouting}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scouting_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-penalty_analyser}
+
+    # WHAT: Map port 5432 inside the container -> port 5432 on your computer (localhost).
+    # WHY:  Allows our Python backend (and tools like DBeaver/pgAdmin) to connect at
+    #       postgresql://scouting:scouting_dev@localhost:5432/penalty_analyser.
+    ports:
+      - "5433:5432"
+
+    # WHAT: Attach a Docker-managed persistent volume to Postgres's data folder.
+    # WHY:  Without a volume, stopping/removing the container wipes all your players & clips!
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+    # WHAT: Periodically ask Postgres "are you ready for queries yet?"
+    # WHY:  A container can be "running" for 1-2 seconds before Postgres finishes booting;
+    #       healthcheck tells us when it's actually safe for FastAPI to connect.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-scouting} -d ${POSTGRES_DB:-penalty_analyser}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+# WHAT: Declare the named volume referenced above so Docker creates and tracks it.
+# WHY:  Docker keeps this storage safe on disk even across `docker compose down`.
+volumes:
+  pgdata:

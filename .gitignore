@@ -1,0 +1,22 @@
+# Python
+backend/.venv/
+__pycache__/
+*.py[cod]
+*.pt
+
+# Runtime video data, local clips & personal notes
+backend/data/
+Test/
+Userspecific/
+Interview_Prep_Guide.pdf
+.env
+*.env.local
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# OS & Editor
+.DS_Store
+*.log
