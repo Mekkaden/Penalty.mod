@@ -1,44 +1,72 @@
 # Penalty.mod
 
-A penalty-kick biomechanics and scouting tool for goalkeepers.
+Goalkeepers do not lose penalty shootouts because they lack reflexes. They lose because they have to guess.
 
-Analysts normally scrub through 15 to 20 penalty clips of an opposing striker by hand to figure out their habits. `Penalty.mod` automates the repetitive part: you upload short `.mp4` clips of a player, tag which of the 6 goal zones each shot went into, and get back skeleton-tracked replays, a shot-distribution heatmap, and plain-English `IF -> THEN` rules mined from their body mechanics at impact.
+`Penalty.mod` turns 5 to 15 raw penalty clips of a striker into a single-page scouting dossier: where they aim, whether they wait for the keeper to dive, and which body mechanics give away their corner right before impact.
 
-## How It Works
+---
 
-Each uploaded clip runs through a four-stage Python pipeline before being stored in PostgreSQL:
+## The Flow at a Glance
 
-1. **Frame Extraction (`backend/pipeline/video_io.py`)**
-   Decodes the `.mp4` with OpenCV and caps frame width at `960px` so CPU pose inference stays fast without losing limb detail.
-2. **Pose Tracking (`backend/pipeline/pose_extractor.py`)**
-   Runs pre-trained YOLO-Pose (`yolo26n-pose.pt` with fallback to `yolo11n-pose.pt`) to get 17 COCO keypoints per person. Because broadcast clips often include stationary defenders closer to the camera than the taker, tracks are scored across the clip by `total_ankle_motion * sqrt(median_box_area)` to lock onto the actual kicker.
-3. **Kinematics (`backend/pipeline/biomechanics.py`)**
-   Finds the ball-strike frame via smoothed peak ankle velocity, then computes:
-   - `torso_lean_deg`: upper-body lean relative to vertical at strike
-   - `hip_angle_deg`: hip-line tilt at strike (wrapped to `[-90, +90]` degrees)
-   - `approach_angle_deg`: run-up trajectory angle
-   - `velocity_drop_pct`: largest post-peak drop in run-up speed (`> 40%` flags a stutter-step)
-4. **Rule Mining (`backend/pipeline/pattern_miner.py`)**
-   Classifies the taker as `Keeper-Dependent` (>= 40% stutter rate) or `Keeper-Independent / Power`, then fits a depth-limited `DecisionTreeClassifier` (`max_depth=2` or `3`, `min_samples_leaf=2` for 6+ clips) across the player's clips and walks the tree to output readable `IF -> THEN` rules.
+```text
+  [Raw .mp4 Clips] + [1-Click Goal Zone Tag]
+                      │
+                      ▼
+  ┌──────────────────────────────────────────────────────────┐
+  │ 1. OpenCV      Decode & resize frames (max 960px wide)   │
+  │ 2. YOLO-Pose   Track all players, lock onto the kicker   │
+  │ 3. Kinematics  Find strike frame -> torso lean, hip tilt │
+  │                & run-up speed drop (stutter detection)   │
+  │ 4. Renderer    Burn 17-point skeleton + HUD to H.264 MP4 │
+  └──────────────────────────────────────────────────────────┘
+                      │
+                      ▼
+  [PostgreSQL] ──► [Shallow Decision Tree] ──► [Goalkeeper Dossier]
+```
 
-## Stack
+**Example output mined from real Harry Kane clips:**
 
-- **Computer Vision & ML:** `opencv-python`, `ultralytics` (YOLO-Pose on CPU), `numpy`, `scikit-learn`
-- **API:** `FastAPI`, `uvicorn`, `python-multipart`
-- **Database:** PostgreSQL 16 (via Docker Compose) and `psycopg` / `psycopg_pool`
-- **Frontend:** Next.js 14 (App Router), TypeScript, Tailwind CSS
+```text
+Strategy: Keeper-Dependent (54.5% stutter)
+IF torso lean > 2.4° AND torso lean <= 29.7° AND run-up velocity drop > 41.5%
+   -> Bottom-Left (100% of 3 clips)
+```
 
-## Local Setup
+---
 
-### 1. Start PostgreSQL
+## What It Generates Per Player
+
+- **3x2 Goal-Zone Heatmap:** Shot distribution across `Top/Bottom` x `Left/Center/Right` from the goalkeeper's perspective.
+- **Strategy Classification:** Flags `Keeper-Dependent` takers (stutter-step / run-up speed drop > 40% in at least 40% of clips) vs. `Keeper-Independent / Power` takers.
+- **Interpretable "Tell" Rules:** Plain-English `IF -> THEN` rules backed by clip counts and confidence percentages.
+- **Annotated Skeleton Replay:** Frame-by-frame `.mp4` playback with the 17-point COCO skeleton, live telemetry HUD, and a highlighted `STRIKE FRAME` at peak ankle velocity.
+
+---
+
+## Inside the Pipeline
+
+| Stage | File | What It Actually Does |
+| :--- | :--- | :--- |
+| **Video I/O** | `backend/pipeline/video_io.py` | Reads `.mp4` frames, downscales to `960px` width for CPU speed, draws the skeleton/HUD overlay, and encodes browser-playable `avc1` (H.264) video. |
+| **Kicker Lock** | `backend/pipeline/pose_extractor.py` | Runs `yolo26n-pose.pt` (or `yolo11n-pose.pt` fallback) on CPU. Tracks every person across the clip and picks the kicker via `total_ankle_motion * sqrt(median_box_area)` so stationary foreground defenders are ignored. |
+| **Biomechanics** | `backend/pipeline/biomechanics.py` | Detects the strike frame via smoothed peak ankle speed, then computes `torso_lean_deg`, `hip_angle_deg` (wrapped to `[-90, +90]`), `approach_angle_deg`, and `velocity_drop_pct`. |
+| **Pattern Miner** | `backend/pipeline/pattern_miner.py` | Trains a depth-limited `DecisionTreeClassifier` (`max_depth=2` or `3`, `min_samples_leaf=2` for 6+ clips) and walks the tree via DFS to format readable rules. |
+| **Persistence & API** | `backend/database.py`, `backend/main.py` | Stores players, clip paths, and metrics in PostgreSQL 16 (`psycopg_pool`). Heavy CV work runs in FastAPI's sync threadpool; replays stream via HTTP `Range` responses. |
+| **Frontend** | `frontend/src/` | Next.js 14 (App Router), TypeScript, and Tailwind CSS matte-black scouting UI. |
+
+---
+
+## Running Locally
+
+### 1. Start PostgreSQL (Docker)
 
 ```bash
 docker compose up -d
 ```
 
-Postgres runs on `localhost:5433` (mapped from `5432` to avoid colliding with any local macOS Postgres instance).
+Runs Postgres 16 on `localhost:5433` (mapped from `5432` so it does not conflict with an existing local Postgres service).
 
-### 2. Start the Backend
+### 2. Start the FastAPI Backend
 
 ```bash
 cd backend
@@ -48,7 +76,7 @@ pip install -r requirements.txt
 uvicorn main:app --reload --port 8000
 ```
 
-### 3. Start the Frontend
+### 3. Start the Next.js Frontend
 
 ```bash
 cd frontend
@@ -56,13 +84,17 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000` (or whichever port Next.js prints), enter a player name, add `.mp4` clips, tag each shot's goal zone, and run the analysis.
+Open the URL printed by Next.js (typically `http://localhost:3000`), enter a striker's name, drop in 5 to 15 short `.mp4` clips, tag each shot's zone, and click **Analyze**.
 
-## Known Limitations
+---
 
-- **Camera angle:** 2D monocular angles are not 3D-calibrated. Behind-the-taker clips give clean, consistent `torso_lean` and `hip_angle` readings; wide broadcast angles with foreground defenders can still confuse 2D tracking or distort perspective.
-- **Small sample size:** With 5 to 15 clips per player, the shallow Decision Tree acts as an interpretable pattern summarizer for matchday prep rather than a generalizable out-of-sample predictor.
-- **Manual zone tagging:** Shot outcomes (`Top/Bottom` x `Left/Center/Right`) are tagged with one click at upload time so noisy ball-tracking doesn't corrupt the rule miner.
+## Honest Limitations
+
+- **Camera perspective:** Uncalibrated 2D broadcast clips are sensitive to camera angle. Behind-the-taker clips produce clean `torso_lean` and `hip_angle` readings; wide side-broadcast clips with foreground defenders can still confuse 2D tracking.
+- **Small sample size:** With 5 to 15 clips per player, the Decision Tree is an exploratory pattern summarizer for matchday prep, not a statistically generalized predictor.
+- **Manual zone labels:** Shot outcomes are tagged with one click at upload time so noisy ball-tracking does not poison the rule miner.
+
+---
 
 ## License
 
