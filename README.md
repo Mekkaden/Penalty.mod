@@ -58,7 +58,19 @@ IF torso lean > 2.4° AND torso lean <= 29.7° AND run-up velocity drop > 41.5%
 
 ## Running Locally
 
-### 1. Start PostgreSQL (Docker)
+### Option A: One Command with Docker (Recommended)
+
+Starts PostgreSQL, the FastAPI backend, and the Next.js frontend together:
+
+```bash
+docker compose up --build
+```
+
+Then open `http://localhost:3000` (API docs at `http://localhost:8000/docs`).
+
+### Option B: Manual Local Setup
+
+#### 1. Start PostgreSQL (Docker)
 
 ```bash
 docker compose up -d
