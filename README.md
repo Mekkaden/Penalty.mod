@@ -1,8 +1,8 @@
-# keeper-tell
+# Penalty.mod
 
 A penalty-kick biomechanics and scouting tool for goalkeepers.
 
-Analysts normally scrub through 15 to 20 penalty clips of an opposing striker by hand to figure out their habits. `keeper-tell` automates the repetitive part: you upload short `.mp4` clips of a player, tag which of the 6 goal zones each shot went into, and get back skeleton-tracked replays, a shot-distribution heatmap, and plain-English `IF -> THEN` rules mined from their body mechanics at impact.
+Analysts normally scrub through 15 to 20 penalty clips of an opposing striker by hand to figure out their habits. `Penalty.mod` automates the repetitive part: you upload short `.mp4` clips of a player, tag which of the 6 goal zones each shot went into, and get back skeleton-tracked replays, a shot-distribution heatmap, and plain-English `IF -> THEN` rules mined from their body mechanics at impact.
 
 ## How It Works
 
